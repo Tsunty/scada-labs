@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Тема №5 · Автоматизированная система управления конвейером | SCADA Lab</title>
+  <link rel="stylesheet" href="../assets/scada.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html">
+        <span class="brand-mark">SC</span>
+        <span>SCADA Lab</span>
+        <span class="brand-sub">Практикум по системам управления</span>
+      </a>
+      <nav class="nav-links">
+        <a class="nav-link" href="../index.html">Портал</a>
+        <a class="nav-link active" href="../conveyor/index.html">№5 Конвейер</a>
+        <a class="nav-link" href="../warehouse/index.html">№8 Робосклад</a>
+        <a class="nav-link" href="../digital-twin/index.html">№9 Цифровой двойник</a>
+      </nav>
+      <div class="topbar-actions">
+        <span id="statusPill" class="pill pill-cyan pulse"><span class="pill-dot"></span><span>ГОТОВ</span></span>
+        <button id="themeToggle" class="btn btn-sm" type="button">☀ Светлая</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="shell">
+    <div class="lab-header">
+      <div>
+        <div class="lab-eyebrow">
+          <span>ПРАКТИЧЕСКИЙ ПРОЕКТ № 05</span>
+          <span>·</span>
+          <span>PLC / VFD / ОТК СОРТИРОВКА</span>
+        </div>
+        <h1 class="lab-title">Автоматизированная система управления производственным конвейером</h1>
+        <p class="lab-subtitle">
+          Замкнутый контур управления линией сортировки и упаковки: регулирование скорости ленты частотным приводом, оптико-весовая отбраковка, защита от заторов и перегрева двигателя.
+        </p>
+      </div>
+      <div class="toolbar-group">
+        <span class="pill pill-muted mono" id="tickBadge">Такт: 0 · 00:00</span>
+      </div>
+    </div>
+
+    <!-- 5-Component Architecture Strip -->
+    <section class="loop-strip" aria-label="Принцип взаимодействия компонентов">
+      <div class="loop-node" data-target="panel-plant">
+        <div class="loop-node-head"><span class="loop-step-num">01 · Объект</span></div>
+        <div class="loop-node-title">Конвейерная линия</div>
+        <div class="loop-node-val" id="loop-plant">Лента: 0.00 м/с · 0 шт</div>
+      </div>
+      <div class="loop-node" data-target="panel-sensors">
+        <div class="loop-node-head"><span class="loop-step-num">02 · Датчики</span></div>
+        <div class="loop-node-title">Энкодер / ОТК / УЗ / T°</div>
+        <div class="loop-node-val" id="loop-sensors">Буфер: 0% · T: 32.0°C</div>
+      </div>
+      <div class="loop-node" data-target="panel-controller">
+        <div class="loop-node-head"><span class="loop-step-num">03 · Контроллер</span></div>
+        <div class="loop-node-title">Алгоритм ПЛК</div>
+        <div class="loop-node-val" id="loop-ctrl">ПИ + антизатор</div>
+      </div>
+      <div class="loop-node" data-target="panel-actuators">
+        <div class="loop-node-head"><span class="loop-step-num">04 · Исполнители</span></div>
+        <div class="loop-node-title">ЧП / Толкатель / Обдув</div>
+        <div class="loop-node-val" id="loop-act">ЧП: 0% · Толкатель: 0</div>
+      </div>
+      <div class="loop-node" data-target="panel-sim">
+        <div class="loop-node-head"><span class="loop-step-num">05 · Модель ↺</span></div>
+        <div class="loop-node-title">Анализ и эксперименты</div>
+        <div class="loop-node-val" id="loop-sim">OEE: 0.0% · Заторов: 0</div>
+      </div>
+    </section>
+
+    <!-- Simulation Control Toolbar -->
+    <section class="sim-toolbar">
+      <div class="toolbar-group">
+        <button id="btnStartPause" class="btn btn-primary" type="button">▶ Запустить</button>
+        <button id="btnStep" class="btn" type="button">+1 такт</button>
+        <button id="btnBatch" class="btn" type="button">⏩ Прогон 200 тактов</button>
+        <button id="btnReset" class="btn" type="button">↺ Сброс</button>
+        <div class="toolbar-divider"></div>
+        <div class="segmented" id="speedGroup" aria-label="Скорость симуляции">
+          <button type="button" data-speed="1" class="active">1×</button>
+          <button type="button" data-speed="2">2×</button>
+          <button type="button" data-speed="4">4×</button>
+        </div>
+      </div>
+      <div class="toolbar-group">
+        <button id="btnSaveBase" class="btn btn-sm" type="button">📌 Зафиксировать базу (A)</button>
+        <button id="btnExport" class="btn btn-sm" type="button">⬇ Экспорт CSV</button>
+        <button id="btnEstop" class="btn btn-danger btn-sm" type="button">⛔ E-STOP</button>
+      </div>
+    </section>
+
+    <!-- Main SCADA Grid -->
+    <div class="scada-grid">
+      <!-- Left Column: Visual Plant + Sensors + Actuators + Chart -->
+      <div class="scada-col">
+        <!-- 1. Plant Canvas -->
+        <section class="panel" id="panel-plant">
+          <div class="panel-header">
+            <div class="panel-title-wrap">
+              <span class="panel-tag">01 · Объект</span>
+              <h2 class="panel-title">Мнемосхема производственного конвейера</h2>
+            </div>
+            <span class="mono" style="font-size:12px;color:var(--text-muted);" id="plantSummary">Режим: АВТО · Линия в норме</span>
+          </div>
+          <div class="stage-wrap">
+            <canvas id="stageCanvas" class="stage-canvas"></canvas>
+          </div>
+          <div class="stage-footer">
+            <span>Условные обозначения: <strong style="color:var(--green)">■ Годное</strong> · <strong style="color:var(--red)">■ Дефект ОТК</strong> · <strong style="color:var(--amber)">■ Отклонение веса</strong></span>
+            <span class="mono" id="beltInfo">Длина линии: 12 м · Отбраковано: 0 · Упаковано: 0</span>
+          </div>
+        </section>
+
+        <!-- 2. Sensors / Input Data -->
+        <section class="panel" id="panel-sensors">
+          <div class="panel-header">
+            <div class="panel-title-wrap">
+              <span class="panel-tag">02 · Датчики</span>
+              <h2 class="panel-title">Входные данные и телеметрия (фильтр скользящего среднего, 3 замера)</h2>
+            </div>
+            <span class="pill pill-green" id="sensorLinkPill"><span class="pill-dot"></span>ОПТИКА: ОК</span>
+          </div>
+          <div class="panel-body">
+            <div class="telemetry-grid">
+              <div class="metric-tile" id="tileSpeed">
+                <div class="metric-label"><span>Энкодер скорости</span><span>VFD</span></div>
+                <div class="metric-value"><span id="valSpeed">0.00</span><span class="metric-unit">м/с</span></div>
+                <div class="metric-sub" id="subSpeed">Уставка: 1.20 м/с</div>
+              </div>
+              <div class="metric-tile" id="tileBuffer">
+                <div class="metric-label"><span>УЗ-датчик буфера</span><span>LVL</span></div>
+                <div class="metric-value"><span id="valBuffer">0</span><span class="metric-unit">%</span></div>
+                <div class="metric-sub" id="subBuffer">Порог: 75%</div>
+              </div>
+              <div class="metric-tile" id="tileTemp">
+                <div class="metric-label"><span>Температура привода</span><span>PT100</span></div>
+                <div class="metric-value"><span id="valTemp">32.0</span><span class="metric-unit">°C</span></div>
+                <div class="metric-sub" id="subTemp">Лимит: 78 °C</div>
+              </div>
+              <div class="metric-tile" id="tileCurrent">
+                <div class="metric-label"><span>Ток электропривода</span><span>I_rms</span></div>
+                <div class="metric-value"><span id="valCurrent">0.0</span><span class="metric-unit">А</span></div>
+                <div class="metric-sub" id="subCurrent">Мощность: 0.0 кВт</div>
+              </div>
+              <div class="metric-tile" id="tileWeight">
+                <div class="metric-label"><span>Тензодатчик веса</span><span>SCALE</span></div>
+                <div class="metric-value"><span id="valWeight">—</span><span class="metric-unit">г</span></div>
+                <div class="metric-sub" id="subWeight">Норма: 500 ± 25 г</div>
+              </div>
+              <div class="metric-tile" id="tilePhoto">
+                <div class="metric-label"><span>Фотобарьер затора</span><span>JAM</span></div>
+                <div class="metric-value"><span id="valPhoto">ЧИСТО</span></div>
+                <div class="metric-sub" id="subPhoto">Оптический канал</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 4. Actuators -->
+        <section class="panel" id="panel-actuators">
+          <div class="panel-header">
+            <div class="panel-title-wrap">
+              <span class="panel-tag">04 · Исполнители</span>
+              <h2 class="panel-title">Исполнительные устройства</h2>
+            </div>
+            <span class="mono" style="font-size:11.5px;color:var(--text-muted);" id="actSwitchCount">Переключений: 0</span>
+          </div>
+          <div class="panel-body">
+            <div class="actuator-list">
+              <div class="actuator-card">
+                <div class="actuator-info">
+                  <div class="actuator-name">Частотный привод (ЧП)</div>
+                  <div class="actuator-meta" id="actVfd">0% · 0.0 Гц</div>
+                </div>
+                <span class="led" id="ledVfd"></span>
+              </div>
+              <div class="actuator-card">
+                <div class="actuator-info">
+                  <div class="actuator-name">Пневмотолкатель ОТК</div>
+                  <div class="actuator-meta" id="actPusher">Исходное · 0 сраб.</div>
+                </div>
+                <span class="led" id="ledPusher"></span>
+              </div>
+              <div class="actuator-card">
+                <div class="actuator-info">
+                  <div class="actuator-name">Заслонка питателя</div>
+                  <div class="actuator-meta" id="actGate">Открыта 100%</div>
+                </div>
+                <span class="led" id="ledGate"></span>
+              </div>
+              <div class="actuator-card">
+                <div class="actuator-info">
+                  <div class="actuator-name">Вентилятор охлаждения</div>
+                  <div class="actuator-meta" id="actFan">Выключен</div>
+                </div>
+                <span class="led" id="ledFan"></span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Real-time Trends Chart -->
+        <section class="panel">
+          <div class="panel-header">
+            <div class="panel-title-wrap">
+              <span class="panel-tag">Тренды</span>
+              <h2 class="panel-title">График процесса: буфер (%), температура (°C) и скорость ленты (м/с)</h2>
+            </div>
+            <div class="chart-legend">
+              <span class="legend-item"><span class="legend-swatch" style="background:#22d3ee"></span>Буфер %</span>
+              <span class="legend-item"><span class="legend-swatch" style="background:#f59e0b"></span>T привода °C</span>
+              <span class="legend-item"><span class="legend-swatch" style="background:#10b981"></span>Скорость м/с (прав.)</span>
+            </div>
+          </div>
+          <div class="panel-body" style="padding:10px 12px;">
+            <div class="chart-wrap">
+              <canvas id="trendChart" class="chart-canvas"></canvas>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Right Column: Controller + Simulation Experiments + A/B Analysis + Log -->
+      <div class="scada-col">
+        <!-- 3. Controller -->
+        <section class="panel" id="panel-controller">
+          <div class="panel-header">
+            <div class="panel-title-wrap">
+              <span class="panel-tag">03 · Контроллер</span>
+              <h2 class="panel-title">Алгоритм управления и уставки ПЛК</h2>
+            </div>
+          </div>
+          <div class="panel-body">
+            <div class="field">
+              <div class="field-head"><span>Алгоритм контроллера</span></div>
+              <select id="selAlgo">
+                <option value="pi_adaptive">ПИ-регулятор + антизатор (Адаптивный)</option>
+                <option value="relay">Релейный регулятор (Вкл/Выкл по буферу)</option>
+                <option value="fixed">Фиксированная скорость (без ОС по буферу)</option>
+              </select>
+              <div class="algo-desc" id="algoDesc">
+                Плавно модулирует частоту привода через ПИ-контур, снижает подачу при заполнении буфера и перегреве, автоматически расчищает заторы реверс-импульсом.
+              </div>
+            </div>
+
+            <div class="toggle-row">
+              <label for="chkAuto">
+                <input type="checkbox" id="chkAuto" checked>
+                <span>Автоматическое управление (АВТО / РУЧНОЙ)</span>
+              </label>
+              <span class="pill pill-green" id="modePill">АВТО</span>
+            </div>
+
+            <div class="field">
+              <div class="field-head"><span>Целевая скорость ленты</span><span class="field-val" id="lblTargetSpeed">1.20 м/с</span></div>
+              <input type="range" id="rngTargetSpeed" min="0.5" max="2.0" step="0.05" value="1.2">
+            </div>
+
+            <div class="field">
+              <div class="field-head"><span>Порог торможения по буферу</span><span class="field-val" id="lblBufThresh">75 %</span></div>
+              <input type="range" id="rngBufThresh" min="45" max="90" step="5" value="75">
+            </div>
+
+            <div class="field">
+              <div class="field-head"><span>Порог температуры охлаждения/защиты</span><span class="field-val" id="lblTempLimit">78 °C</span></div>
+              <input type="range" id="rngTempLimit" min="60" max="95" step="1" value="78">
+            </div>
+
+            <div class="field">
+              <div class="field-head"><span>Допуск весового контроля (номинал 500 г)</span><span class="field-val" id="lblWeightTol">± 25 г</span></div>
+              <input type="range" id="rngWeightTol" min="10" max="60" step="5" value="25">
+            </div>
+
+            <div class="manual-box" id="manualBox" style="display:none;">
+              <div class="manual-box-title">Ручное управление исполнительными механизмами</div>
+              <div class="field">
+                <div class="field-head"><span>Задание ЧП вручную</span><span class="field-val" id="lblManSpeed">1.00 м/с</span></div>
+                <input type="range" id="rngManSpeed" min="0" max="2.0" step="0.05" value="1.0">
+              </div>
+              <div class="disturbance-row">
+                <button class="btn btn-sm" id="btnManPush" type="button">Импульс толкателя</button>
+                <button class="btn btn-sm" id="btnManFan" type="button">Вентилятор: ВЫКЛ</button>
+                <button class="btn btn-sm" id="btnManGate" type="button">Заслонка: ОТКР</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 5. Simulation Model & Experiments -->
+        <section class="panel" id="panel-sim">
+          <div class="panel-header">
+            <div class="panel-title-wrap">
+              <span class="panel-tag">05 · Имитация</span>
+              <h2 class="panel-title">Сценарии и возмущения среды</h2>
+            </div>
+          </div>
+          <div class="panel-body">
+            <div class="field">
+              <div class="field-head"><span>Сценарий эксперимента (детерминированный seed)</span></div>
+              <select id="selScenario">
+                <option value="normal">Штатная смена (равномерный поток)</option>
+                <option value="peak">Пиковая нагрузка (+80% подачи)</option>
+                <option value="defect_wave">Всплеск брака партии (35% дефектов)</option>
+                <option value="jam_heat">Затор и перегрев привода</option>
+                <option value="sensor_fault">Отказ оптического сканера (45–110 такт)</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <div class="field-head"><span>Интенсивность подачи изделий</span><span class="field-val" id="lblFeedRate">55 %</span></div>
+              <input type="range" id="rngFeedRate" min="15" max="100" step="5" value="55">
+            </div>
+
+            <div class="field">
+              <div class="field-head"><span>Вероятность дефекта / отклонения веса</span><span class="field-val" id="lblDefectRate">12 %</span></div>
+              <input type="range" id="rngDefectRate" min="0" max="50" step="2" value="12">
+            </div>
+
+            <div class="field">
+              <div class="field-head"><span>Скорость отбора упаковщиком</span><span class="field-val" id="lblPackRate">52 %</span></div>
+              <input type="range" id="rngPackRate" min="20" max="90" step="2" value="52">
+            </div>
+
+            <div class="disturbance-row">
+              <button class="btn btn-amber btn-sm" id="btnInjJam" type="button">⚠ Спровоцировать затор</button>
+              <button class="btn btn-sm" id="btnInjDefect" type="button">+ Партия брака (4 шт)</button>
+              <button class="btn btn-green btn-sm" id="btnClearJam" type="button">🔧 Расчистить линию</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- KPIs & A/B Comparison -->
+        <section class="panel">
+          <div class="panel-header">
+            <div class="panel-title-wrap">
+              <span class="panel-tag">Анализ A/B</span>
+              <h2 class="panel-title">Показатели эффективности и сравнение алгоритмов</h2>
+            </div>
+            <span class="mono" style="font-size:11px;color:var(--text-muted);" id="baseLabel">База A: не задана</span>
+          </div>
+          <div class="panel-body" style="padding:8px 12px;">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Показатель</th>
+                  <th class="num">Текущий (B)</th>
+                  <th class="num">База (A)</th>
+                  <th class="num">Δ</th>
+                </tr>
+              </thead>
+              <tbody id="abBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Event Log -->
+        <section class="panel">
+          <div class="panel-header">
+            <div class="panel-title-wrap">
+              <span class="panel-tag">Журнал</span>
+              <h2 class="panel-title">События контроллера и тревоги</h2>
+            </div>
+          </div>
+          <div class="panel-body" style="padding:10px 12px;">
+            <div id="eventLog" class="event-log"></div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <script src="../assets/scada.js"></script>
+  <script src="conveyor.js"></script>
+</body>
+</html>

@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Тема №8 · Имитационная модель роботизированного склада | SCADA Lab</title>
+  <link rel="stylesheet" href="../assets/scada.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html">
+        <span class="brand-mark">SC</span>
+        <span>SCADA Lab</span>
+        <span class="brand-sub">Практикум по системам управления</span>
+      </a>
+      <nav class="nav-links">
+        <a class="nav-link" href="../index.html">Портал</a>
+        <a class="nav-link" href="../conveyor/index.html">№5 Конвейер</a>
+        <a class="nav-link active" href="../warehouse/index.html">№8 Робосклад</a>
+        <a class="nav-link" href="../digital-twin/index.html">№9 Цифровой двойник</a>
+      </nav>
+      <div class="topbar-actions">
+        <span id="statusPill" class="pill pill-cyan pulse"><span class="pill-dot"></span><span>ГОТОВ</span></span>
+        <button id="themeToggle" class="btn btn-sm" type="button">☀ Светлая</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="shell">
+    <div class="lab-header">
+      <div>
+        <div class="lab-eyebrow">
+          <span>ПРАКТИЧЕСКИЙ ПРОЕКТ № 08</span>
+          <span>·</span>
+          <span>WMS / WCS · ФЛОТ AMR-РОБОТОВ · A* МАРШРУТИЗАЦИЯ</span>
+        </div>
+        <h1 class="lab-title">Имитационная модель роботизированного склада</h1>
+        <p class="lab-subtitle">
+          Управление флотом автономных мобильных роботов (AMR): RTLS-позиционирование, диспетчеризация заказов, маршрутизация A* с объездом пробок и препятствий, автоматический энергоменеджмент зарядных доков.
+        </p>
+      </div>
+      <div class="toolbar-group">
+        <span class="pill pill-muted mono" id="tickBadge">Такт: 0 · Заказов: 0</span>
+      </div>
+    </div>
+
+    <!-- 5-Component Architecture Strip -->
+    <section class="loop-strip" aria-label="Принцип взаимодействия компонентов">
+      <div class="loop-node" data-target="panel-plant">
+        <div class="loop-node-head"><span class="loop-step-num">01 · Объект</span></div>
+        <div class="loop-node-title">Склад и флот AMR</div>
+        <div class="loop-node-val" id="loop-plant">Роботов: 6 · Стеллажей: 20</div>
+      </div>
+      <div class="loop-node" data-target="panel-sensors">
+        <div class="loop-node-head"><span class="loop-step-num">02 · Датчики</span></div>
+        <div class="loop-node-title">RTLS / BMS / RFID / Лидар</div>
+        <div class="loop-node-val" id="loop-sensors">Очередь: 0 · Заряд: 100%</div>
+      </div>
+      <div class="loop-node" data-target="panel-controller">
+        <div class="loop-node-head"><span class="loop-step-num">03 · Контроллер</span></div>
+        <div class="loop-node-title">Диспетчер WCS</div>
+        <div class="loop-node-val" id="loop-ctrl">Умный A* + баланс</div>
+      </div>
+      <div class="loop-node" data-target="panel-actuators">
+        <div class="loop-node-head"><span class="loop-step-num">04 · Исполнители</span></div>
+        <div class="loop-node-title">Приводы / Захваты / Доки</div>
+        <div class="loop-node-val" id="loop-act">В пути: 0 · Зарядка: 0</div>
+      </div>
+      <div class="loop-node" data-target="panel-sim">
+        <div class="loop-node-head"><span class="loop-step-num">05 · Модель ↺</span></div>
+        <div class="loop-node-title">Анализ и эксперименты</div>
+        <div class="loop-node-val" id="loop-sim">Выполнено: 0 · Пробки: 0%</div>
+      </div>
+    </section>
+
+    <!-- Simulation Control Toolbar -->
+    <section class="sim-toolbar">
+      <div class="toolbar-group">
+        <button id="btnStartPause" class="btn btn-primary" type="button">▶ Запустить</button>
+        <button id="btnStep" class="btn" type="button">+1 такт</button>
+        <button id="btnBatch" class="btn" type="button">⏩ Прогон 250 тактов</button>
+        <button id="btnReset" class="btn" type="button">↺ Сброс</button>
+        <div class="toolbar-divider"></div>
+        <div class="segmented" id="speedGroup" aria-label="Скорость симуляции">
+          <button type="button" data-speed="1" class="active">1×</button>
+          <button type="button" data-speed="2">2×</button>
+          <button type="button" data-speed="4">4×</button>
+        </div>
+      </div>
+      <div class="toolbar-group">
+        <button id="btnSaveBase" class="btn btn-sm" type="button">📌 Зафиксировать базу (A)</button>
+        <button id="btnExport" class="btn btn-sm" type="button">⬇ Экспорт CSV</button>
+      </div>
+    </section>
+
+    <!-- Main SCADA Grid -->
+    <div class="scada-grid">
+      <!-- Left Column -->
+      <div class="scada-col">
+        <!-- 1. Plant Floor Canvas -->
+        <section class="panel" id="panel-plant">
+          <div class="panel-header">
+            <div class="panel-title-wrap">
+              <span class="panel-tag">01 · Объект</span>
+              <h2 class="panel-title">Топология роботизированного склада (14 × 9 м)</h2>
+            </div>
+            <span class="mono" style="font-size:11.5px;color:var(--text-muted);" id="selectedRobotInfo">Кликните по роботу для трассировки пути · по проходу для барьера</span>
+          </div>
+          <div class="stage-wrap">
+            <canvas id="stageCanvas" class="stage-canvas" style="height:390px;cursor:pointer;"></canvas>
+          </div>
+          <div class="stage-footer">
+            <span>
+              <strong style="color:var(--cyan)">● К стеллажу</strong> ·
+              <strong style="color:var(--green)">● С грузом</strong> ·
+              <strong style="color:var(--amber)">● Зарядка / Ожидание</strong> ·
+              <strong style="color:var(--red)">● Сбой / Препятствие</strong>
+            </span>
+            <span class="mono" id="floorStats">Отгружено: 0 · В работе: 0 · Препятствий: 0</span>
+          </div>
+        </section>
+
+        <!-- 2. Sensors / Input Data -->
+        <section class="panel" id="panel-sensors">
+          <div class="panel-header">
+            <div class="panel-title-wrap">
+              <span class="panel-tag">02 · Датчики</span>
+              <h2 class="panel-title">Телеметрия RTLS, BMS, RFID и лидаров</h2>
+            </div>
+            <span class="pill pill-green" id="lidarPill"><span class="pill-dot"></span>ПРОХОДЫ: ЧИСТО</span>
+          </div>
+          <div class="panel-body">
+            <div class="telemetry-grid">
+              <div class="metric-tile" id="tileQueue">
+                <div class="metric-label"><span>Очередь заказов</span><span>WMS</span></div>
+                <div class="metric-value"><span id="valQueue">0</span><span class="metric-unit">шт</span></div>
+                <div class="metric-sub" id="subQueue">Срочных: 0</div>
+              </div>
+              <div class="metric-tile" id="tileUtil">
+                <div class="metric-label"><span>Загрузка флота</span><span>RTLS</span></div>
+                <div class="metric-value"><span id="valUtil">0</span><span class="metric-unit">%</span></div>
+                <div class="metric-sub" id="subUtil">Активно: 0 / 6</div>
+              </div>
+              <div class="metric-tile" id="tileBat">
+                <div class="metric-label"><span>Средний заряд АКБ</span><span>BMS</span></div>
+                <div class="metric-value"><span id="valBat">100</span><span class="metric-unit">%</span></div>
+                <div class="metric-sub" id="subBat">Мин: 100%</div>
+              </div>
+              <div class="metric-tile" id="tileCong">
+                <div class="metric-label"><span>Индекс пробок</span><span>LIDAR</span></div>
+                <div class="metric-value"><span id="valCong">0</span><span class="metric-unit">%</span></div>
+                <div class="metric-sub" id="subCong">Ожиданий: 0 такт.</div>
+              </div>
+              <div class="metric-tile">
+                <div class="metric-label"><span>Среднее время цикла</span><span>KPI</span></div>
+                <div class="metric-value"><span id="valCycle">—</span><span class="metric-unit">такт</span></div>
+                <div class="metric-sub" id="subCycle">От создания до отгрузки</div>
+              </div>
+              <div class="metric-tile">
+                <div class="metric-label"><span>Пробег на заказ</span><span>ODO</span></div>
+                <div class="metric-value"><span id="valDist">—</span><span class="metric-unit">м</span></div>
+                <div class="metric-sub" id="subDist">Всего: 0 м</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 4. Actuators -->
+        <section class="panel" id="panel-actuators">
+          <div class="panel-header">
+            <div class="panel-title-wrap">
+              <span class="panel-tag">04 · Исполнители</span>
+              <h2 class="panel-title">Состояние исполнительных подсистем склада</h2>
+            </div>
+            <span class="mono" style="font-size:11.5px;color:var(--text-muted);" id="powerReadout">Мощность доков: 0.0 кВт</span>
+          </div>
+          <div class="panel-body">
+            <div class="actuator-list">
+              <div class="actuator-card">
+                <div class="actuator-info">
+                  <div class="actuator-name">Тяговые приводы AMR</div>
+                  <div class="actuator-meta" id="actDrives">0 в движении · 0 ожид.</div>
+                </div>
+                <span class="led" id="ledDrives"></span>
+              </div>
+              <div class="actuator-card">
+                <div class="actuator-info">
+                  <div class="actuator-name">Подъёмники / Захваты</div>
+                  <div class="actuator-meta" id="actLifts">0 с грузом · 0 операций</div>
+                </div>
+                <span class="led" id="ledLifts"></span>
+              </div>
+              <div class="actuator-card">
+                <div class="actuator-info">
+                  <div class="actuator-name">Зарядные доки (4 шт)</div>
+                  <div class="actuator-meta" id="actDocks">Занято: 0 / 4</div>
+                </div>
+                <span class="led" id="ledDocks"></span>
+              </div>
+              <div class="actuator-card">
+                <div class="actuator-info">
+                  <div class="actuator-name">Станции отгрузки S1–S2</div>
+                  <div class="actuator-meta" id="actStations">Выдано: 0 заказов</div>
+                </div>
+                <span class="led" id="ledStations"></span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Trend Chart -->
+        <section class="panel">
+          <div class="panel-header">
+            <div class="panel-title-wrap">
+              <span class="panel-tag">Тренды</span>
+              <h2 class="panel-title">Динамика очереди заказов, загрузки флота и заряда батарей</h2>
+            </div>
+            <div class="chart-legend">
+              <span class="legend-item"><span class="legend-swatch" style="background:#f59e0b"></span>Очередь (лев.)</span>
+              <span class="legend-item"><span class="legend-swatch" style="background:#22d3ee"></span>Загрузка % (прав.)</span>
+              <span class="legend-item"><span class="legend-swatch" style="background:#10b981"></span>Ср. заряд % (прав.)</span>
+            </div>
+          </div>
+          <div class="panel-body" style="padding:10px 12px;">
+            <div class="chart-wrap">
+              <canvas id="trendChart" class="chart-canvas"></canvas>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Right Column -->
+      <div class="scada-col">
+        <!-- 3. Controller -->
+        <section class="panel" id="panel-controller">
+          <div class="panel-header">
+            <div class="panel-title-wrap">
+              <span class="panel-tag">03 · Контроллер</span>
+              <h2 class="panel-title">Алгоритм диспетчера WCS и настройки флота</h2>
+            </div>
+          </div>
+          <div class="panel-body">
+            <div class="field">
+              <div class="field-head"><span>Алгоритм управления флотом</span></div>
+              <select id="selAlgo">
+                <option value="smart">Умный A* + балансировка + энергоменеджмент</option>
+                <option value="greedy">Жадный ближайший (без учёта пробок)</option>
+                <option value="round_robin">Циклический (Round-Robin по порядку)</option>
+              </select>
+              <div class="algo-desc" id="algoDesc">
+                Назначает ближайшего свободного робота с учётом запаса хода, прокладывает A*-маршрут с весовым штрафом за пробки и заблаговременно отправляет AMR на зарядные доки.
+              </div>
+            </div>
+
+            <div class="toggle-row">
+              <label for="chkExpressPrio">
+                <input type="checkbox" id="chkExpressPrio" checked>
+                <span>Приоритет срочных (Express) заказов</span>
+              </label>
+            </div>
+
+            <div class="field">
+              <div class="field-head"><span>Количество роботов во флоте (AMR)</span><span class="field-val" id="lblFleetSize">6 шт</span></div>
+              <input type="range" id="rngFleetSize" min="3" max="8" step="1" value="6">
+            </div>
+
+            <div class="field">
+              <div class="field-head"><span>Порог отправки на зарядку (гистерезис до 92%)</span><span class="field-val" id="lblChargeThresh">25 %</span></div>
+              <input type="range" id="rngChargeThresh" min="12" max="45" step="1" value="25">
+            </div>
+
+            <div class="field">
+              <div class="field-head"><span>Вес штрафа за пробки в A*</span><span class="field-val" id="lblCongWeight">4.0</span></div>
+              <input type="range" id="rngCongWeight" min="0" max="8" step="0.5" value="4">
+            </div>
+          </div>
+        </section>
+
+        <!-- 5. Simulation Model -->
+        <section class="panel" id="panel-sim">
+          <div class="panel-header">
+            <div class="panel-title-wrap">
+              <span class="panel-tag">05 · Имитация</span>
+              <h2 class="panel-title">Сценарии нагрузки и возмущения</h2>
+            </div>
+          </div>
+          <div class="panel-body">
+            <div class="field">
+              <div class="field-head"><span>Сценарий эксперимента (детерминированный seed)</span></div>
+              <select id="selScenario">
+                <option value="normal">Обычная смена (умеренный поток)</option>
+                <option value="rush">Пик заказов «Чёрная пятница» (×2.2)</option>
+                <option value="bottleneck">Узкое горлышко (блокировка центрального прохода)</option>
+                <option value="low_battery">Разряд флота (старт с 32–42% АКБ)</option>
+                <option value="robot_fault">Отказ робота R2 в проходе (такт 35)</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <div class="field-head"><span>Интенсивность поступления заказов</span><span class="field-val" id="lblOrderRate">42 %</span></div>
+              <input type="range" id="rngOrderRate" min="15" max="95" step="1" value="42">
+            </div>
+
+            <div class="disturbance-row">
+              <button class="btn btn-amber btn-sm" id="btnAddExpress" type="button">⚡ +5 срочных заказов</button>
+              <button class="btn btn-sm" id="btnToggleBlock" type="button">🚧 Перекрыть проход</button>
+              <button class="btn btn-danger btn-sm" id="btnFaultRobot" type="button">🔧 Сбой / ремонт R2</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- A/B Comparison -->
+        <section class="panel">
+          <div class="panel-header">
+            <div class="panel-title-wrap">
+              <span class="panel-tag">Анализ A/B</span>
+              <h2 class="panel-title">Метрики эффективности и сравнение алгоритмов</h2>
+            </div>
+            <span class="mono" style="font-size:11px;color:var(--text-muted);" id="baseLabel">База A: не задана</span>
+          </div>
+          <div class="panel-body" style="padding:8px 12px;">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Показатель</th>
+                  <th class="num">Текущий (B)</th>
+                  <th class="num">База (A)</th>
+                  <th class="num">Δ</th>
+                </tr>
+              </thead>
+              <tbody id="abBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Event Log -->
+        <section class="panel">
+          <div class="panel-header">
+            <div class="panel-title-wrap">
+              <span class="panel-tag">Журнал</span>
+              <h2 class="panel-title">События диспетчера WCS</h2>
+            </div>
+          </div>
+          <div class="panel-body" style="padding:10px 12px;">
+            <div id="eventLog" class="event-log"></div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <script src="../assets/scada.js"></script>
+  <script src="warehouse.js"></script>
+</body>
+</html>

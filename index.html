@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SCADA Lab · Практикум по системам управления (Темы №5, №8, №9)</title>
+  <link rel="stylesheet" href="assets/scada.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html">
+        <span class="brand-mark">SC</span>
+        <span>SCADA Lab</span>
+        <span class="brand-sub">Практикум по системам управления</span>
+      </a>
+      <nav class="nav-links">
+        <a class="nav-link active" href="index.html">Портал</a>
+        <a class="nav-link" href="conveyor/index.html">№5 Конвейер</a>
+        <a class="nav-link" href="warehouse/index.html">№8 Робосклад</a>
+        <a class="nav-link" href="digital-twin/index.html">№9 Цифровой двойник</a>
+      </nav>
+      <div class="topbar-actions">
+        <span class="pill pill-green pulse"><span class="pill-dot"></span><span>3 ЛАБОРАТОРИИ ONLINE</span></span>
+        <button id="themeToggle" class="btn btn-sm" type="button">☀ Светлая</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="shell">
+    <!-- Hero + Architecture Diagram -->
+    <section class="portal-hero">
+      <div>
+        <div class="lab-eyebrow">
+          <span>ПРАКТИЧЕСКОЕ ЗАДАНИЕ</span>
+          <span>·</span>
+          <span>АСУ ТП / ИМИТАЦИОННОЕ МОДЕЛИРОВАНИЕ</span>
+        </div>
+        <h1>Интерактивные SCADA-стенды систем автоматического управления</h1>
+        <p>
+          Три независимых инженерных прототипа по темам практического задания. Каждый проект реализует полный замкнутый контур управления с живой мнемосхемой, фильтрацией телеметрии, сравнением алгоритмов контроллера (A/B), сценариями отказов и экспортом данных.
+        </p>
+        <div class="disturbance-row" style="margin-top:16px;">
+          <a class="btn btn-primary" href="conveyor/index.html">Открыть №5 Конвейер →</a>
+          <a class="btn" href="warehouse/index.html">№8 Робосклад →</a>
+          <a class="btn" href="digital-twin/index.html">№9 Цифровой двойник →</a>
+        </div>
+      </div>
+
+      <div class="arch-diagram" aria-label="Схема взаимодействия компонентов">
+        <div class="lab-eyebrow" style="margin-bottom:8px;">АРХИТЕКТУРА КОНТУРА УПРАВЛЕНИЯ</div>
+        <div class="arch-flow">
+          <div class="arch-box"><strong>1. Объект управления</strong><span>виртуальная физика</span></div>
+          <div class="arch-arrow">↓</div>
+          <div class="arch-box"><strong>2. Датчики / входные данные</strong><span>сбор и фильтрация</span></div>
+          <div class="arch-arrow">↓</div>
+          <div class="arch-box"><strong>3. Контроллер (ПЛК / WCS)</strong><span>ПИ, A*, предиктив</span></div>
+          <div class="arch-arrow">↓</div>
+          <div class="arch-box"><strong>4. Исполнительные устройства</strong><span>приводы, клапаны, AMR</span></div>
+          <div class="arch-arrow">↓ &nbsp; ↺ воздействие на объект</div>
+          <div class="arch-box" style="border-color:var(--cyan);"><strong>5. Имитационная модель</strong><span>сценарии, A/B, тренды</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3 Project Cards with Live Mini-Canvas Previews -->
+    <section class="portal-cards">
+      <!-- Project 5 -->
+      <article class="project-card">
+        <canvas id="prevConveyor" class="preview-canvas"></canvas>
+        <div class="project-card-body">
+          <div>
+            <div class="lab-eyebrow">ТЕМА № 05 · PLC / VFD</div>
+            <h2>Производственный конвейер</h2>
+          </div>
+          <p>
+            Линия сортировки и упаковки с частотным приводом, оптико-весовой аркой ОТК, пневмотолкателем брака, защитой от заторов и перегрева двигателя.
+          </p>
+          <div class="spec-list">
+            <div class="spec-item"><span class="spec-key">Датчики</span><span>Энкодер, оптика ОТК, тензовесы, УЗ-буфер, PT100</span></div>
+            <div class="spec-item"><span class="spec-key">Алгоритмы</span><span>ПИ + антизатор / Релейный / Фикс. / Ручной</span></div>
+            <div class="spec-item"><span class="spec-key">Эксперименты</span><span>Пик +80%, волна брака, затор, сбой оптики</span></div>
+          </div>
+          <div class="project-card-footer">
+            <span class="pill pill-cyan">OEE · A/B · CSV</span>
+            <a class="btn btn-primary btn-sm" href="conveyor/index.html">Запустить стенд →</a>
+          </div>
+        </div>
+      </article>
+
+      <!-- Project 8 -->
+      <article class="project-card">
+        <canvas id="prevWarehouse" class="preview-canvas"></canvas>
+        <div class="project-card-body">
+          <div>
+            <div class="lab-eyebrow">ТЕМА № 08 · WMS / WCS / AMR</div>
+            <h2>Роботизированный склад</h2>
+          </div>
+          <p>
+            Мультиагентная модель склада (14 × 9 м) с флотом мобильных роботов AMR, RTLS-картой пробок, маршрутизацией A* и планировщиком зарядных доков.
+          </p>
+          <div class="spec-list">
+            <div class="spec-item"><span class="spec-key">Датчики</span><span>RTLS-позиция, BMS АКБ, RFID стеллажей, лидар</span></div>
+            <div class="spec-item"><span class="spec-key">Алгоритмы</span><span>Умный A* + антипробки / Жадный / Round-Robin</span></div>
+            <div class="spec-item"><span class="spec-key">Эксперименты</span><span>Чёрная пятница, барьер, разряд, отказ R2</span></div>
+          </div>
+          <div class="project-card-footer">
+            <span class="pill pill-green">A* · RTLS · BMS</span>
+            <a class="btn btn-primary btn-sm" href="warehouse/index.html">Запустить стенд →</a>
+          </div>
+        </div>
+      </article>
+
+      <!-- Project 9 -->
+      <article class="project-card">
+        <canvas id="prevTwin" class="preview-canvas"></canvas>
+        <div class="project-card-body">
+          <div>
+            <div class="lab-eyebrow">ТЕМА № 09 · DIGITAL TWIN</div>
+            <h2>Цифровой двойник оборудования</h2>
+          </div>
+          <p>
+            Синхронизация физического шпиндельного узла ЧПУ с виртуальной термо-вибрационной моделью, расчёт невязок (ΔT, ΔV, ΔI), прогноз ресурса RUL и предиктивное управление.
+          </p>
+          <div class="spec-list">
+            <div class="spec-item"><span class="spec-key">Датчики</span><span>Тахометр, PT100, MEMS-вибрация, ток, невязка</span></div>
+            <div class="spec-item"><span class="spec-key">Алгоритмы</span><span>Предиктивный (Двойник) / ПИД / Без защиты</span></div>
+            <div class="spec-item"><span class="spec-key">Эксперименты</span><span>Засор СОЖ, износ подшипника, дрейф датчика</span></div>
+          </div>
+          <div class="project-card-footer">
+            <span class="pill pill-amber">RUL · Δ-НЕВЯЗКА</span>
+            <a class="btn btn-primary btn-sm" href="digital-twin/index.html">Запустить стенд →</a>
+          </div>
+        </div>
+      </article>
+    </section>
+  </main>
+
+  <script src="assets/scada.js"></script>
+  <script>
+    (function () {
+      'use strict';
+      const { initTheme, getTheme, prepareCanvas, cssVar } = window.SCADA;
+      initTheme();
+
+      const cConv = document.getElementById('prevConveyor');
+      const cWare = document.getElementById('prevWarehouse');
+      const cTwin = document.getElementById('prevTwin');
+      let t = 0;
+
+      function drawConveyorPreview() {
+        const { ctx, w, h } = prepareCanvas(cConv);
+        const isLight = getTheme() === 'light';
+        ctx.clearRect(0, 0, w, h);
+        const cyan = cssVar('--cyan'), green = cssVar('--green'), red = cssVar('--red'), amber = cssVar('--amber');
+        const beltY = h * 0.56;
+        // Belt
+        ctx.fillStyle = isLight ? '#64748b' : '#1e2d42';
+        ctx.strokeStyle = isLight ? '#475569' : '#334155';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(22, beltY, w - 44, 18, 9);
+        ctx.fill();
+        ctx.stroke();
+
+        // Inspection arch
+        const ax = w * 0.44;
+        ctx.fillStyle = 'rgba(34,211,238,0.16)';
+        ctx.beginPath();
+        ctx.moveTo(ax - 8, 42);
+        ctx.lineTo(ax + 8, 42);
+        ctx.lineTo(ax + 20, beltY);
+        ctx.lineTo(ax - 20, beltY);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = cyan;
+        ctx.strokeRect(ax - 20, 22, 40, 20);
+
+        // Moving crates
+        for (let i = 0; i < 4; i++) {
+          const p = ((t * 0.012 + i * 0.25) % 1);
+          const x = 32 + p * (w - 84);
+          const bad = i === 1;
+          ctx.fillStyle = isLight ? '#fff' : '#142236';
+          ctx.strokeStyle = bad ? red : (i === 3 ? amber : green);
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.roundRect(x, beltY - 22, 22, 20, 4);
+          ctx.fill();
+          ctx.stroke();
+        }
+        // Buffer bar on right
+        ctx.strokeStyle = cyan;
+        ctx.strokeRect(w - 36, 46, 16, 86);
+        const bh = 35 + Math.sin(t * 0.04) * 18;
+        ctx.fillStyle = 'rgba(34,211,238,0.4)';
+        ctx.fillRect(w - 34, 130 - bh, 12, bh);
+      }
+
+      function drawWarehousePreview() {
+        const { ctx, w, h } = prepareCanvas(cWare);
+        const isLight = getTheme() === 'light';
+        ctx.clearRect(0, 0, w, h);
+        const cyan = cssVar('--cyan'), green = cssVar('--green'), amber = cssVar('--amber');
+        // Rack islands
+        const cols = [0.22, 0.46, 0.70];
+        const rows = [0.24, 0.62];
+        ctx.fillStyle = isLight ? '#cbd5e1' : '#1e2f47';
+        ctx.strokeStyle = isLight ? '#64748b' : '#355070';
+        for (const cx of cols) {
+          for (const ry of rows) {
+            ctx.beginPath();
+            ctx.roundRect(w * cx, h * ry, w * 0.14, h * 0.22, 4);
+            ctx.fill();
+            ctx.stroke();
+          }
+        }
+        // Animated AMR paths + dots
+        const p1 = (t * 0.014) % 1;
+        const r1x = w * (0.1 + p1 * 0.78);
+        const r1y = h * 0.51;
+        const r2x = w * (0.85 - p1 * 0.72);
+        const r2y = h * 0.13;
+        const r3x = w * 0.41;
+        const r3y = h * (0.16 + ((t * 0.01) % 0.72));
+
+        ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = cyan;
+        ctx.beginPath();
+        ctx.moveTo(w * 0.1, r1y);
+        ctx.lineTo(w * 0.88, r1y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        [
+          { x: r1x, y: r1y, c: green },
+          { x: r2x, y: r2y, c: cyan },
+          { x: r3x, y: r3y, c: amber }
+        ].forEach((r) => {
+          ctx.beginPath();
+          ctx.arc(r.x, r.y, 9, 0, Math.PI * 2);
+          ctx.fillStyle = isLight ? '#fff' : '#101d30';
+          ctx.fill();
+          ctx.strokeStyle = r.c;
+          ctx.lineWidth = 2.4;
+          ctx.stroke();
+        });
+      }
+
+      function drawTwinPreview() {
+        const { ctx, w, h } = prepareCanvas(cTwin);
+        const isLight = getTheme() === 'light';
+        ctx.clearRect(0, 0, w, h);
+        const cyan = cssVar('--cyan'), violet = cssVar('--violet'), amber = cssVar('--amber'), green = cssVar('--green');
+        const mid = w * 0.48;
+        // Left: Spindle silhouette
+        ctx.fillStyle = isLight ? '#e2e8f0' : '#162438';
+        ctx.strokeStyle = cyan;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(mid * 0.5 - 24, 30, 48, 62, 7);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillRect(mid * 0.5 - 6, 92, 12, 36);
+        ctx.fillStyle = isLight ? '#94a3b8' : '#25354c';
+        ctx.fillRect(mid * 0.5 - 38, 128, 76, 16);
+
+        // Right: Parallel twin wave vs real wave
+        const rx = mid + 14;
+        const rw = w - rx - 18;
+        ctx.strokeStyle = violet;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        for (let i = 0; i <= 30; i++) {
+          const x = rx + (i / 30) * rw;
+          const y = 92 + Math.sin(i * 0.3 + t * 0.06) * 16;
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.strokeStyle = amber;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (let i = 0; i <= 30; i++) {
+          const x = rx + (i / 30) * rw;
+          const drift = i > 14 ? (i - 14) * 1.1 : 0;
+          const y = 92 + Math.sin(i * 0.3 + t * 0.06) * 16 - drift;
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+
+        // Small RUL pill
+        ctx.fillStyle = green;
+        ctx.font = '700 10px ' + (cssVar('--font-mono') || 'monospace');
+        ctx.fillText('T_real vs T_twin · RUL 94%', rx, 36);
+      }
+
+      function animate() {
+        t += 1;
+        drawConveyorPreview();
+        drawWarehousePreview();
+        drawTwinPreview();
+        requestAnimationFrame(animate);
+      }
+
+      animate();
+    })();
+  </script>
+</body>
+</html>

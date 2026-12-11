@@ -1,0 +1,5 @@
+# Ignore assignment source files and OS clutter
+*.docx
+примеры.txt
+.DS_Store
+Thumbs.db

@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Тема №9 · Прототип цифрового двойника оборудования | SCADA Lab</title>
+  <link rel="stylesheet" href="../assets/scada.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../index.html">
+        <span class="brand-mark">SC</span>
+        <span>SCADA Lab</span>
+        <span class="brand-sub">Практикум по системам управления</span>
+      </a>
+      <nav class="nav-links">
+        <a class="nav-link" href="../index.html">Портал</a>
+        <a class="nav-link" href="../conveyor/index.html">№5 Конвейер</a>
+        <a class="nav-link" href="../warehouse/index.html">№8 Робосклад</a>
+        <a class="nav-link active" href="../digital-twin/index.html">№9 Цифровой двойник</a>
+      </nav>
+      <div class="topbar-actions">
+        <span id="statusPill" class="pill pill-cyan pulse"><span class="pill-dot"></span><span>ГОТОВ</span></span>
+        <button id="themeToggle" class="btn btn-sm" type="button">☀ Светлая</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="shell">
+    <div class="lab-header">
+      <div>
+        <div class="lab-eyebrow">
+          <span>ПРАКТИЧЕСКИЙ ПРОЕКТ № 09</span>
+          <span>·</span>
+          <span>DIGITAL TWIN · ЧПУ ШПИНДЕЛЬ · НЕВЯЗКА И ПРОГНОЗ RUL</span>
+        </div>
+        <h1 class="lab-title">Прототип цифрового двойника производственного оборудования</h1>
+        <p class="lab-subtitle">
+          Параллельная работа физического шпиндельного узла ЧПУ и его виртуальной термо-вибрационной модели: расчёт невязки (|Факт − Двойник|), диагностика дефектов СОЖ/подшипника/датчика и предиктивное снижение нагрузки.
+        </p>
+      </div>
+      <div class="toolbar-group">
+        <span class="pill pill-muted mono" id="tickBadge">Такт: 0 · Деталей: 0</span>
+      </div>
+    </div>
+
+    <!-- 5-Component Architecture Strip -->
+    <section class="loop-strip" aria-label="Принцип взаимодействия компонентов">
+      <div class="loop-node" data-target="panel-plant">
+        <div class="loop-node-head"><span class="loop-step-num">01 · Объект</span></div>
+        <div class="loop-node-title">Станок ЧПУ + Двойник</div>
+        <div class="loop-node-val" id="loop-plant">6000 об/мин · RUL: 100%</div>
+      </div>
+      <div class="loop-node" data-target="panel-sensors">
+        <div class="loop-node-head"><span class="loop-step-num">02 · Датчики</span></div>
+        <div class="loop-node-title">T° / Вибр. / Ток / Невязка</div>
+        <div class="loop-node-val" id="loop-sensors">T: 32°C · ΔT: 0.0°C</div>
+      </div>
+      <div class="loop-node" data-target="panel-controller">
+        <div class="loop-node-head"><span class="loop-step-num">03 · Контроллер</span></div>
+        <div class="loop-node-title">Предиктивный контур</div>
+        <div class="loop-node-val" id="loop-ctrl">По Цифровому Двойнику</div>
+      </div>
+      <div class="loop-node" data-target="panel-actuators">
+        <div class="loop-node-head"><span class="loop-step-num">04 · Исполнители</span></div>
+        <div class="loop-node-title">Шпиндель / СОЖ / Подача</div>
+        <div class="loop-node-val" id="loop-act">СОЖ: 40% · Подача: 100%</div>
+      </div>
+      <div class="loop-node" data-target="panel-sim">
+        <div class="loop-node-head"><span class="loop-step-num">05 · Модель ↺</span></div>
+        <div class="loop-node-title">Сценарии и диагностика</div>
+        <div class="loop-node-val" id="loop-sim">Здоровье: 100% · Аварий: 0</div>
+      </div>
+    </section>
+
+    <!-- Simulation Toolbar -->
+    <section class="sim-toolbar">
+      <div class="toolbar-group">
+        <button id="btnStartPause" class="btn btn-primary" type="button">▶ Запустить</button>
+        <button id="btnStep" class="btn" type="button">+1 такт</button>
+        <button id="btnBatch" class="btn" type="button">⏩ Прогон 200 тактов</button>
+        <button id="btnReset" class="btn" type="button">↺ Сброс</button>
+        <div class="toolbar-divider"></div>
+        <div class="segmented" id="speedGroup" aria-label="Скорость симуляции">
+          <button type="button" data-speed="1" class="active">1×</button>
+          <button type="button" data-speed="2">2×</button>
+          <button type="button" data-speed="4">4×</button>
+        </div>
+      </div>
+      <div class="toolbar-group">
+        <button id="btnSaveBase" class="btn btn-sm" type="button">📌 Зафиксировать базу (A)</button>
+        <button id="btnExport" class="btn btn-sm" type="button">⬇ Экспорт CSV</button>
+        <button id="btnMaint" class="btn btn-green btn-sm" type="button">🔧 Провести ТО</button>
+      </div>
+    </section>
+
+    <!-- Main SCADA Grid -->
+    <div class="scada-grid">
+      <!-- Left Column -->
+      <div class="scada-col">
+        <!-- 1. Physical Asset + Virtual Digital Twin Canvas -->
+        <section class="panel" id="panel-plant">
+          <div class="panel-header">
+            <div class="panel-title-wrap">
+              <span class="panel-tag">01 · Объект + Двойник</span>
+              <h2 class="panel-title">Синхронизация физического станка ЧПУ и виртуальной модели</h2>
+            </div>
+            <span class="pill pill-green" id="diagPill"><span class="pill-dot"></span>ДИАГНОЗ: НОРМА</span>
+          </div>
+          <div class="stage-wrap">
+            <canvas id="stageCanvas" class="stage-canvas" style="height:375px;"></canvas>
+          </div>
+          <div class="stage-footer">
+            <span>Слева: физический узел (износ, дефекты, шум) · Справа: эталонная модель двойника и вектор невязок</span>
+            <span class="mono" id="twinSyncInfo">Синхронизация: 100% · Выпущено: 0 дет.</span>
+          </div>
+        </section>
+
+        <!-- 2. Sensors & Residual Telemetry -->
+        <section class="panel" id="panel-sensors">
+          <div class="panel-header">
+            <div class="panel-title-wrap">
+              <span class="panel-tag">02 · Датчики и невязка</span>
+              <h2 class="panel-title">Показания датчиков в сравнении с прогнозом двойника</h2>
+            </div>
+            <span class="mono" style="font-size:11.5px;color:var(--violet);" id="twinRefSummary">Эталон T_twin: 32.0°C · V_twin: 0.8 мм/с</span>
+          </div>
+          <div class="panel-body">
+            <div class="telemetry-grid">
+              <div class="metric-tile" id="tileRpm">
+                <div class="metric-label"><span>Тахометр шпинделя</span><span>RPM</span></div>
+                <div class="metric-value"><span id="valRpm">0</span><span class="metric-unit">об/м</span></div>
+                <div class="metric-sub" id="subRpm">Уставка: 7500</div>
+              </div>
+              <div class="metric-tile" id="tileTemp">
+                <div class="metric-label"><span>Термопара (Факт)</span><span>PT100</span></div>
+                <div class="metric-value"><span id="valTemp">32.0</span><span class="metric-unit">°C</span></div>
+                <div class="metric-sub" id="subTemp">ΔT: 0.0 °C</div>
+              </div>
+              <div class="metric-tile" id="tileVib">
+                <div class="metric-label"><span>Вибрация RMS</span><span>MEMS</span></div>
+                <div class="metric-value"><span id="valVib">0.50</span><span class="metric-unit">мм/с</span></div>
+                <div class="metric-sub" id="subVib">ΔV: +0.00 мм/с</div>
+              </div>
+              <div class="metric-tile" id="tileCurr">
+                <div class="metric-label"><span>Ток шпинделя</span><span>I_rms</span></div>
+                <div class="metric-value"><span id="valCurr">0.0</span><span class="metric-unit">А</span></div>
+                <div class="metric-sub" id="subCurr">ΔI: +0.0 А</div>
+              </div>
+              <div class="metric-tile" id="tileAnomaly">
+                <div class="metric-label"><span>Индекс невязки</span><span>TWIN</span></div>
+                <div class="metric-value"><span id="valAnomaly">0</span><span class="metric-unit">%</span></div>
+                <div class="metric-sub" id="subAnomaly">Порог аномалии: 28%</div>
+              </div>
+              <div class="metric-tile" id="tileRul">
+                <div class="metric-label"><span>Прогноз ресурса</span><span>RUL</span></div>
+                <div class="metric-value"><span id="valRul">100</span><span class="metric-unit">%</span></div>
+                <div class="metric-sub" id="subRul">Износ подшипника: 0%</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 4. Actuators -->
+        <section class="panel" id="panel-actuators">
+          <div class="panel-header">
+            <div class="panel-title-wrap">
+              <span class="panel-tag">04 · Исполнители</span>
+              <h2 class="panel-title">Исполнительные механизмы станка</h2>
+            </div>
+            <span class="mono" style="font-size:11.5px;color:var(--text-muted);" id="powerMeta">Мощность: 0.0 кВт</span>
+          </div>
+          <div class="panel-body">
+            <div class="actuator-list">
+              <div class="actuator-card">
+                <div class="actuator-info">
+                  <div class="actuator-name">Сервопривод шпинделя</div>
+                  <div class="actuator-meta" id="actSpindle">0 об/мин · 0%</div>
+                </div>
+                <span class="led" id="ledSpindle"></span>
+              </div>
+              <div class="actuator-card">
+                <div class="actuator-info">
+                  <div class="actuator-name">Насос и клапан СОЖ</div>
+                  <div class="actuator-meta" id="actCoolant">Клапан 40% · Эфф. 100%</div>
+                </div>
+                <span class="led" id="ledCoolant"></span>
+              </div>
+              <div class="actuator-card">
+                <div class="actuator-info">
+                  <div class="actuator-name">Подача суппорта (Derating)</div>
+                  <div class="actuator-meta" id="actFeed">Подача: 100%</div>
+                </div>
+                <span class="led" id="ledFeed"></span>
+              </div>
+              <div class="actuator-card">
+                <div class="actuator-info">
+                  <div class="actuator-name">Реле блокировки (Interlock)</div>
+                  <div class="actuator-meta" id="actInterlock">Разрешение работы</div>
+                </div>
+                <span class="led" id="ledInterlock"></span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Real-Time Chart -->
+        <section class="panel">
+          <div class="panel-header">
+            <div class="panel-title-wrap">
+              <span class="panel-tag">Тренды</span>
+              <h2 class="panel-title">Сравнение физической температуры с прогнозом двойника и вибрация</h2>
+            </div>
+            <div class="chart-legend">
+              <span class="legend-item"><span class="legend-swatch" style="background:#f59e0b"></span>T факт °C</span>
+              <span class="legend-item"><span class="legend-swatch" style="background:#a78bfa;border-top:1px dashed #a78bfa;"></span>T двойника °C</span>
+              <span class="legend-item"><span class="legend-swatch" style="background:#22d3ee"></span>Вибр. мм/с (прав.)</span>
+            </div>
+          </div>
+          <div class="panel-body" style="padding:10px 12px;">
+            <div class="chart-wrap">
+              <canvas id="trendChart" class="chart-canvas"></canvas>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Right Column -->
+      <div class="scada-col">
+        <!-- 3. Controller -->
+        <section class="panel" id="panel-controller">
+          <div class="panel-header">
+            <div class="panel-title-wrap">
+              <span class="panel-tag">03 · Контроллер</span>
+              <h2 class="panel-title">Алгоритм управления и уставки ЧПУ</h2>
+            </div>
+          </div>
+          <div class="panel-body">
+            <div class="field">
+              <div class="field-head"><span>Алгоритм управления</span></div>
+              <select id="selAlgo">
+                <option value="twin_predictive">Предиктивный (по Цифровому Двойнику)</option>
+                <option value="pid_reactive">ПИД по датчикам (Реактивный)</option>
+                <option value="open_loop">Без защиты (Открытый контур)</option>
+              </select>
+              <div class="algo-desc" id="algoDesc">
+                Анализирует вектор невязок (ΔT, ΔVib, ΔI) и ресурс RUL: отличает дрейф датчика от реального дефекта, заблаговременно усиливает СОЖ и плавно снижает подачу/обороты до наступления аварии.
+              </div>
+            </div>
+
+            <div class="toggle-row">
+              <label for="chkAuto">
+                <input type="checkbox" id="chkAuto" checked>
+                <span>Автоматический контур (АВТО / РУЧНОЙ)</span>
+              </label>
+              <span class="pill pill-green" id="modePill">АВТО</span>
+            </div>
+
+            <div class="field">
+              <div class="field-head"><span>Номинальные обороты шпинделя</span><span class="field-val" id="lblTargetRpm">7500 об/м</span></div>
+              <input type="range" id="rngTargetRpm" min="3000" max="11000" step="500" value="7500">
+            </div>
+
+            <div class="field">
+              <div class="field-head"><span>Технологическая нагрузка резания</span><span class="field-val" id="lblLoad">65 %</span></div>
+              <input type="range" id="rngLoad" min="20" max="100" step="1" value="65">
+            </div>
+
+            <div class="field">
+              <div class="field-head"><span>Предел температуры тревоги</span><span class="field-val" id="lblTempAlarm">86 °C</span></div>
+              <input type="range" id="rngTempAlarm" min="70" max="100" step="2" value="86">
+            </div>
+
+            <div class="manual-box" id="manualBox" style="display:none;">
+              <div class="manual-box-title">Ручное задание оператором</div>
+              <div class="field">
+                <div class="field-head"><span>Обороты вручную</span><span class="field-val" id="lblManRpm">6000 об/м</span></div>
+                <input type="range" id="rngManRpm" min="0" max="11000" step="500" value="6000">
+              </div>
+              <div class="field">
+                <div class="field-head"><span>Клапан СОЖ вручную</span><span class="field-val" id="lblManCool">50 %</span></div>
+                <input type="range" id="rngManCool" min="0" max="100" step="5" value="50">
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 5. Simulation Model -->
+        <section class="panel" id="panel-sim">
+          <div class="panel-header">
+            <div class="panel-title-wrap">
+              <span class="panel-tag">05 · Имитация</span>
+              <h2 class="panel-title">Сценарии деградации и впрыск дефектов</h2>
+            </div>
+          </div>
+          <div class="panel-body">
+            <div class="field">
+              <div class="field-head"><span>Сценарий эксперимента (детерминированный seed)</span></div>
+              <select id="selScenario">
+                <option value="nominal">Номинальная обработка (штатный износ)</option>
+                <option value="heavy_cut">Тяжёлая черновая фрезеровка (пики нагрузки)</option>
+                <option value="coolant_clog">Засор канала СОЖ (с такта 35, −60% отвода)</option>
+                <option value="bearing_wear">Ускоренный износ подшипника шпинделя</option>
+                <option value="sensor_drift">Дрейф термопары (+18 °C с такта 40)</option>
+              </select>
+            </div>
+
+            <div class="disturbance-row">
+              <button class="btn btn-amber btn-sm" id="btnInjClog" type="button">💧 Засор СОЖ</button>
+              <button class="btn btn-danger btn-sm" id="btnInjBear" type="button">⚙ Дефект подшипника</button>
+              <button class="btn btn-sm" id="btnInjDrift" type="button">🌡 Дрейф датчика</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- A/B Comparison -->
+        <section class="panel">
+          <div class="panel-header">
+            <div class="panel-title-wrap">
+              <span class="panel-tag">Анализ A/B</span>
+              <h2 class="panel-title">Показатели надёжности и сравнение алгоритмов</h2>
+            </div>
+            <span class="mono" style="font-size:11px;color:var(--text-muted);" id="baseLabel">База A: не задана</span>
+          </div>
+          <div class="panel-body" style="padding:8px 12px;">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Показатель</th>
+                  <th class="num">Текущий (B)</th>
+                  <th class="num">База (A)</th>
+                  <th class="num">Δ</th>
+                </tr>
+              </thead>
+              <tbody id="abBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Event Log -->
+        <section class="panel">
+          <div class="panel-header">
+            <div class="panel-title-wrap">
+              <span class="panel-tag">Журнал</span>
+              <h2 class="panel-title">Диагностика двойника и события</h2>
+            </div>
+          </div>
+          <div class="panel-body" style="padding:10px 12px;">
+            <div id="eventLog" class="event-log"></div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <script src="../assets/scada.js"></script>
+  <script src="twin.js"></script>
+</body>
+</html>
